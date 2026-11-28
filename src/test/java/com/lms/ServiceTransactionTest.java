@@ -548,4 +548,85 @@ public class ServiceTransactionTest {
         // Student 4 (Abhinav Singh) is actively enrolled in Course 1 (Lesson 1)
         assertTrue(lessonService.markLessonComplete(4L, 1L), "Enrolled student should be allowed to mark lesson complete");
     }
+
+    @Test
+    @DisplayName("15. JDBC & Resilience: Bounded retry handles transient connection (08S01) and lock timeout (1205) errors")
+    void testBoundedRetryOnTransientConnectionAndLockErrors() {
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        String result = TransactionManager.execute(conn -> {
+            int attempt = attempts.incrementAndGet();
+            if (attempt == 1) {
+                // Transient JDBC connection / communication link error
+                java.sql.SQLException connErr = new java.sql.SQLException("Communications link failure", "08S01", 2013);
+                throw new DatabaseOperationException("Connection dropped", connErr);
+            }
+            if (attempt == 2) {
+                // Transient MySQL lock wait timeout
+                java.sql.SQLException lockTimeout = new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205);
+                throw new DatabaseOperationException("Lock timeout", lockTimeout);
+            }
+            return "RECOVERED_ATTEMPT_3";
+        });
+
+        assertEquals("RECOVERED_ATTEMPT_3", result);
+        assertEquals(3, attempts.get(), "Must retry transient connection and lock errors across multiple attempts");
+    }
+
+    @Test
+    @DisplayName("16. JDBC & Resilience: Bounded retry aborts after max attempts (1 initial + 3 retries = 4 attempts)")
+    void testRetryLimitBoundedAndExhaustsCleanly() {
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        assertThrows(DatabaseOperationException.class, () -> {
+            TransactionManager.execute(conn -> {
+                attempts.incrementAndGet();
+                java.sql.SQLException deadlock = new java.sql.SQLException("Deadlock found", "40001", 1213);
+                throw new DatabaseOperationException("Persistent deadlock", deadlock);
+            });
+        });
+
+        assertEquals(4, attempts.get(), "Must stop after 1 initial attempt + 3 bounded retries (4 total attempts)");
+    }
+
+    @Test
+    @DisplayName("17. JDBC & ACID: Partial SQL work is rolled back before retry on transient failure")
+    void testRollbackPreservedDuringTransientRetries() throws Exception {
+        String markerAttempt1 = "ROLLBACK_MARKER_" + System.nanoTime();
+        String markerAttempt2 = "COMMIT_MARKER_" + System.nanoTime();
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        TransactionManager.executeVoid(conn -> {
+            int attempt = attempts.incrementAndGet();
+            String sql = "INSERT INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, 'test')";
+            if (attempt == 1) {
+                try (java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, markerAttempt1);
+                    ps.setString(2, "partial_uncommitted");
+                    ps.executeUpdate();
+                }
+                // Fail transiently after partial SQL execution
+                throw new java.sql.SQLException("Simulated connection failure mid-tx", "08006", 0);
+            } else {
+                try (java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, markerAttempt2);
+                    ps.setString(2, "committed_retry");
+                    ps.executeUpdate();
+                }
+            }
+        });
+
+        assertEquals(2, attempts.get());
+        try (java.sql.Connection conn = DatabaseConfig.getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement("SELECT setting_key FROM system_settings WHERE setting_key IN (?, ?)")) {
+            ps.setString(1, markerAttempt1);
+            ps.setString(2, markerAttempt2);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                List<String> keys = new ArrayList<>();
+                while (rs.next()) keys.add(rs.getString(1));
+                assertFalse(keys.contains(markerAttempt1), "Attempt 1 uncommitted insert MUST be rolled back before retry");
+                assertTrue(keys.contains(markerAttempt2), "Attempt 2 insert MUST be committed");
+            }
+        }
+    }
 }

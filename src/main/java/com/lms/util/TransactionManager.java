@@ -9,20 +9,35 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLTransientException;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Reusable JDBC Transaction Manager.
  * Demonstrates:
  * 1. Template Method / Callback Pattern for transaction demarcation.
  * 2. Guaranteed ACID semantics (setAutoCommit(false), commit, rollback).
- * 3. Transient collision retry handling: MySQL Deadlock (1213 / SQLState 40001) and Lock Wait Timeout (1205) with backoff jitter.
+ * 3. Bounded retry handling for transient failures: MySQL Deadlock (1213 / 40001), Lock Wait Timeout (1205),
+ *    and transient connection errors (SQLState class 08 / MySQL 1040, 1053, 2006, 2013) with exponential backoff & jitter.
  * 4. Exception suppression chaining (ex.addSuppressed(rollbackEx)).
  * 5. Vendor-specific duplicate key isolation (MySQL vendor code 1062 vs generic 23000).
  */
 public final class TransactionManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TransactionManager.class);
-    private static final int MAX_DEADLOCK_RETRIES = 1;
+    public static final int MAX_TRANSIENT_RETRIES = 3;
+    private static final long BASE_BACKOFF_MS = 40L;
+    private static final long MAX_JITTER_MS = 25L;
+    private static final Set<Integer> TRANSIENT_MYSQL_ERROR_CODES = Set.of(
+            1213, // ER_LOCK_DEADLOCK
+            1205, // ER_LOCK_WAIT_TIMEOUT
+            1040, // ER_CON_COUNT_ERROR (Too many connections)
+            1053, // ER_SERVER_SHUTDOWN
+            1158, 1159, 1160, 1161, // Net read/write transient communication errors
+            2006, // CR_SERVER_GONE_ERROR
+            2013  // CR_SERVER_LOST
+    );
 
     @FunctionalInterface
     public interface TransactionCallback<T> {
@@ -62,17 +77,23 @@ public final class TransactionManager {
                 // Unwrap any SQLException in the cause chain (even if wrapped by DAOs in DatabaseOperationException)
                 SQLException sqlEx = extractSqlException(t);
                 if (sqlEx != null) {
-                    // Check for Transient Lock Collisions: MySQL Deadlock (1213 / 40001) or Lock Wait Timeout (1205)
-                    if (isTransientLockCollision(sqlEx) && attempts <= MAX_DEADLOCK_RETRIES) {
-                        LOGGER.warn("Transient lock collision detected (SQLState {}, ErrorCode {}). Retrying transaction (Attempt {}/{})",
-                                sqlEx.getSQLState(), sqlEx.getErrorCode(), attempts, MAX_DEADLOCK_RETRIES + 1);
-                        try {
-                            long jitter = (long) (Math.random() * 25);
-                            Thread.sleep(50L * attempts + jitter); // Backoff with randomized jitter
-                        } catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
+                    // Check for bounded retry on transient failures (deadlock, lock wait timeout, connection/link errors)
+                    if (isTransientFailure(sqlEx)) {
+                        if (attempts <= MAX_TRANSIENT_RETRIES) {
+                            long jitter = ThreadLocalRandom.current().nextLong(MAX_JITTER_MS + 1);
+                            long backoffMs = (BASE_BACKOFF_MS * (1L << (attempts - 1))) + jitter;
+                            LOGGER.warn("Transient transaction failure detected (SQLState={}, ErrorCode={}). Retrying (Attempt {}/{}) after {}ms backoff.",
+                                    sqlEx.getSQLState(), sqlEx.getErrorCode(), attempts, MAX_TRANSIENT_RETRIES + 1, backoffMs);
+                            try {
+                                Thread.sleep(backoffMs);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                throw new DatabaseOperationException("Transaction retry interrupted during backoff", ie);
+                            }
+                            continue;
                         }
-                        continue;
+                        LOGGER.error("Transaction failed after exhausting {} bounded attempts (SQLState={}, ErrorCode={}).",
+                                attempts, sqlEx.getSQLState(), sqlEx.getErrorCode());
                     }
 
                     // Duplicate key check: MySQL vendor code 1062, or H2/PostgreSQL SQLState 23505.
@@ -94,9 +115,13 @@ public final class TransactionManager {
                 if (conn != null) {
                     try {
                         conn.setAutoCommit(true);
+                    } catch (SQLException autoCommitEx) {
+                        LOGGER.debug("Could not reset auto-commit before closing connection: {}", autoCommitEx.getMessage());
+                    }
+                    try {
                         conn.close();
                     } catch (SQLException closeEx) {
-                        LOGGER.error("Failed to restore auto-commit or close connection", closeEx);
+                        LOGGER.error("Failed to close connection", closeEx);
                     }
                 }
             }
@@ -121,9 +146,19 @@ public final class TransactionManager {
         });
     }
 
-    private static boolean isTransientLockCollision(SQLException ex) {
+    public static boolean isTransientFailure(SQLException ex) {
+        if (ex == null) {
+            return false;
+        }
+        if (ex instanceof SQLTransientException) {
+            return true;
+        }
         String state = ex.getSQLState();
         int errorCode = ex.getErrorCode();
-        return "40001".equals(state) || errorCode == 1213;
+        // Serialization failure (40001), PostgreSQL/H2 deadlock (40P01), or JDBC class 08 connection errors
+        if (state != null && ("40001".equals(state) || "40P01".equals(state) || state.startsWith("08"))) {
+            return true;
+        }
+        return TRANSIENT_MYSQL_ERROR_CODES.contains(errorCode);
     }
 }
