@@ -44,6 +44,10 @@ export const api = {
     request<void>('/auth/logout', { method: 'POST' }),
   getCurrentUser: () =>
     request<User>('/auth/me'),
+  getAuthConfig: () =>
+    request<{ devProfile: boolean; profile: string }>('/auth/config'),
+  demoLogin: (email: string) =>
+    request<User>('/auth/demo-login', { method: 'POST', body: JSON.stringify({ email }) }),
 
   // Users (Admin)
   getUsers: (page = 1, size = 50, role?: string) =>

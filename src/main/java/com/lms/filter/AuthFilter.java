@@ -34,7 +34,8 @@ public class AuthFilter implements Filter {
     private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
             "/api/auth/login",
             "/api/auth/register",
-            "/api/auth/logout"
+            "/api/auth/logout",
+            "/api/auth/config"
     );
 
     @Override
@@ -66,6 +67,18 @@ public class AuthFilter implements Filter {
 
         // 1. Allow public authentication endpoints via exact match
         if (PUBLIC_AUTH_PATHS.contains(relativePath)) {
+            chain.doFilter(req, res);
+            return;
+        }
+
+        // 1b. Restrict /api/auth/demo-login strictly to the development profile
+        if ("/api/auth/demo-login".equals(relativePath)) {
+            if (!com.lms.servlet.AuthServlet.isDevProfileEnabled()) {
+                LOGGER.warn("Blocked /api/auth/demo-login outside development profile");
+                JsonUtils.sendError(response, HttpServletResponse.SC_FORBIDDEN,
+                        "Demo credentials and role-switching are disabled in non-development profiles.");
+                return;
+            }
             chain.doFilter(req, res);
             return;
         }

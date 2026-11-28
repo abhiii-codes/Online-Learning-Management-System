@@ -5,6 +5,8 @@ import { api } from '../services/api';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  devProfile: boolean;
+  profile: string;
   login: (email: string, pass: string) => Promise<void>;
   register: (name: string, email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -17,6 +19,19 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [devProfile, setDevProfile] = useState<boolean>(false);
+  const [profile, setProfile] = useState<string>('production');
+
+  const refreshConfig = async () => {
+    try {
+      const cfg = await api.getAuthConfig();
+      setDevProfile(Boolean(cfg.devProfile));
+      setProfile(cfg.profile || 'production');
+    } catch {
+      // Fail closed: keep demo mode disabled by default
+      setDevProfile(false);
+    }
+  };
 
   const refreshUser = async () => {
     try {
@@ -31,6 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     refreshUser();
+    refreshConfig();
   }, []);
 
   const login = async (email: string, pass: string) => {
@@ -54,12 +70,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchDemoUser = async (email: string) => {
-    await api.login(email, 'password123');
-    await refreshUser();
+    if (!devProfile) {
+      throw new Error('Demo accounts and role switching are disabled outside the development profile.');
+    }
+    const u = await api.demoLogin(email);
+    setUser(u);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, switchDemoUser, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, devProfile, profile, login, register, logout, switchDemoUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

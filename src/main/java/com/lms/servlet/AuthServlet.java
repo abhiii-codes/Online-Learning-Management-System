@@ -1,10 +1,12 @@
 package com.lms.servlet;
 
 import com.lms.config.AppContext;
+import com.lms.exception.ForbiddenException;
 import com.lms.exception.ResourceNotFoundException;
 import com.lms.exception.UnauthorizedException;
 import com.lms.exception.ValidationException;
 import com.lms.model.User;
+import com.lms.model.UserStatus;
 import com.lms.service.AuthService;
 import com.lms.util.JsonUtils;
 import com.lms.util.SecurityUtils;
@@ -34,9 +36,40 @@ public class AuthServlet extends BaseServlet {
             } else {
                 throw new UnauthorizedException("Authentication required. Please log in.");
             }
+        } else if ("/config".equals(path)) {
+            JsonUtils.sendSuccess(resp, Map.of(
+                    "devProfile", isDevProfileEnabled(),
+                    "profile", getActiveProfile()
+            ));
         } else {
             throw new ResourceNotFoundException("Endpoint", path != null ? path : "/");
         }
+    }
+
+    /**
+     * Resolves the active application profile. Defaults to "production" (safe default).
+     * Demo features are disabled unless explicitly started with a dev/development profile.
+     */
+    public static String getActiveProfile() {
+        String profile = System.getProperty("app.profile");
+        if (profile == null || profile.isBlank()) {
+            profile = System.getenv("APP_PROFILE");
+        }
+        if (profile == null || profile.isBlank()) {
+            profile = System.getProperty("app.env");
+        }
+        if (profile == null || profile.isBlank()) {
+            profile = System.getenv("APP_ENV");
+        }
+        if (profile == null || profile.isBlank()) {
+            return "production";
+        }
+        return profile.trim().toLowerCase();
+    }
+
+    public static boolean isDevProfileEnabled() {
+        String profile = getActiveProfile();
+        return "dev".equals(profile) || "development".equals(profile);
     }
 
     @Override
@@ -81,6 +114,25 @@ public class AuthServlet extends BaseServlet {
             case "/logout": {
                 SecurityUtils.invalidateSession(req);
                 JsonUtils.sendSuccess(resp, "Logged out successfully", null);
+                break;
+            }
+            case "/demo-login": {
+                if (!isDevProfileEnabled()) {
+                    throw new ForbiddenException("Demo credentials and role switching are disabled outside the development profile.");
+                }
+                @SuppressWarnings("unchecked")
+                Map<String, String> body = JsonUtils.readBody(req, Map.class);
+                if (body == null || body.get("email") == null || body.get("email").isBlank()) {
+                    throw new ValidationException("Demo account email is required.");
+                }
+                String email = body.get("email").trim();
+                User user = AppContext.getUserDao().findByEmail(email)
+                        .orElseThrow(() -> new ResourceNotFoundException("Demo user", email));
+                if (user.getStatus() != UserStatus.ACTIVE) {
+                    throw new ForbiddenException("Demo account is not active.");
+                }
+                SecurityUtils.setSessionUser(req, user);
+                JsonUtils.sendSuccess(resp, "Development demo login successful", user);
                 break;
             }
             default:

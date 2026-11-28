@@ -11,7 +11,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { login, register } = useAuth();
+  const { login, register, switchDemoUser, devProfile } = useAuth();
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -39,11 +39,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const fillDemo = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('password123');
-    setIsRegister(false);
+  const handleDevDemoSwitch = async (demoEmail: string) => {
     setError(null);
+    setSubmitting(true);
+    try {
+      await switchDemoUser(demoEmail);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Demo login failed');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -53,36 +59,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       title={isRegister ? 'Create student account' : 'Sign in to your account'}
     >
       <div className="space-y-4">
-        {/* Preset demo shortcuts */}
-        <div className="p-3 bg-paper rounded-control border border-line space-y-1.5">
-          <p className="text-[11px] font-medium text-muted">Demo accounts:</p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => fillDemo('abhinav@student.lms.edu')}
-            >
-              Student
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => fillDemo('aditya@lms.edu')}
-            >
-              Instructor
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => fillDemo('admin@lms.edu')}
-            >
-              Admin
-            </Button>
+        {/* Preset demo shortcuts: restricted to development profile */}
+        {devProfile && (
+          <div className="p-3 bg-paper rounded-control border border-line space-y-1.5">
+            <p className="text-[11px] font-medium text-muted">Demo accounts (Development Profile):</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleDevDemoSwitch('abhinav@student.lms.edu')}
+              >
+                Student
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleDevDemoSwitch('aditya@lms.edu')}
+              >
+                Instructor
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleDevDemoSwitch('admin@lms.edu')}
+              >
+                Admin
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
         {error && (
           <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-control flex items-start space-x-2 text-status-full text-xs">

@@ -19,8 +19,8 @@ import { SYSTEM_METRICS, TEST_SUITE_SUMMARY } from './config/stats';
 import {
   RotateCw, GraduationCap, BookOpen, ShieldCheck,
   CheckCircle2, ChevronDown, ChevronUp, ArrowRight,
-  Database, Lock, Terminal, Activity,
-  Check, Play, Award, Cpu, Copy, Sun, Moon, Github
+  Database, Lock, Terminal, Activity, LogIn,
+  Check, Play, Award, Cpu, Sun, Moon, Github
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -30,7 +30,7 @@ interface LandingPageProps {
 }
 
 const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleDark }) => {
-  const { user, login, switchDemoUser } = useAuth();
+  const { user, login, switchDemoUser, devProfile } = useAuth();
   const { toast } = useToast();
 
   // Sign-in form state
@@ -39,7 +39,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [showCustomLogin, setShowCustomLogin] = useState(false);
-  const [copiedPassword, setCopiedPassword] = useState(false);
 
   // Interactive Product Preview Console State
   const [previewTab, setPreviewTab] = useState<'catalog' | 'student' | 'instructor' | 'sql'>('catalog');
@@ -86,14 +85,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
     ? Math.max(0, cs301Course.capacity - (cs301Course.enrolledCount || 0))
     : 44;
 
-  const handleCopyPassword = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText('password123');
-      setCopiedPassword(true);
-      setTimeout(() => setCopiedPassword(false), 1500);
-    }
-  };
-
   const handleInlineLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
@@ -127,7 +118,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
 
   const handleEnrollClick = async (courseId: number, courseCode: string) => {
     if (!user) {
-      toast('Sign in as student first to enroll in courses. Click Abhinav Singh above to test.', 'info');
+      toast('Sign in as a student first to enroll in courses.', 'info');
       return;
     }
     if (user.role !== 'STUDENT') {
@@ -288,194 +279,238 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
             </div>
           </div>
 
-          {/* 3 Prominent One-Click Demo Launch Persona Cards */}
-          <div className="pt-3 max-w-3xl mx-auto">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted dark:text-slate-400 pb-3">
-              Click any demo account to test live workflows immediately:
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-left items-stretch">
-              {/* Student Persona: Blue top border, hover lift, high-contrast email chip */}
-              <div
-                onClick={() => handleDemoLogin('abhinav@student.lms.edu', 'Student')}
-                className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-blue-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm">
-                      <GraduationCap className="w-5 h-5" />
-                    </div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
-                      Student
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                      Abhinav Singh
-                    </h3>
-                    <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
-                      abhinav@student.lms.edu
-                    </div>
-                    <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
-                      Browse courses, read lessons, take quizzes & track grades.
-                    </p>
-                  </div>
-                </div>
-
-                <button
+          {/* Production Mode (Default) vs Development Profile Demo Mode */}
+          {!devProfile ? (
+            <div className="pt-4 max-w-md mx-auto space-y-4">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDemoLogin('abhinav@student.lms.edu', 'Student');
-                  }}
-                  aria-label="Launch Student Portal as Abhinav Singh"
-                  className="w-full mt-3 py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
+                  variant="primary"
+                  size="lg"
+                  onClick={onOpenAuth}
+                  className="px-6 py-2.5 font-medium text-sm flex items-center space-x-2"
                 >
-                  <span>Launch Student Portal</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In to Portal</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => setShowCustomLogin(!showCustomLogin)}
+                  className="px-6 py-2.5 font-medium text-sm flex items-center space-x-2"
+                >
+                  <span>Direct Sign In</span>
+                  {showCustomLogin ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </Button>
               </div>
 
-              {/* Instructor Persona: Green top border, hover lift, high-contrast email chip */}
-              <div
-                onClick={() => handleDemoLogin('aditya@lms.edu', 'Instructor')}
-                className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-emerald-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                      <BookOpen className="w-5 h-5" />
-                    </div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                      Instructor
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Prof. Aditya Awasthi
-                    </h3>
-                    <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
-                      aditya@lms.edu
-                    </div>
-                    <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
-                      Author modules, create quizzes, and evaluate submissions.
-                    </p>
-                  </div>
+              {showCustomLogin && (
+                <div className="mt-4 p-5 max-w-md mx-auto bg-surface dark:bg-slate-900 border border-line dark:border-slate-800 rounded-xl shadow-md text-left transition-colors duration-200">
+                  <form onSubmit={handleInlineLogin} className="space-y-3.5">
+                    <Input
+                      label="Email address"
+                      type="email"
+                      placeholder="name@example.edu"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loginLoading}
+                      required
+                    />
+                    <Input
+                      label="Password"
+                      type="password"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loginLoading}
+                      required
+                    />
+                    {loginError && <p className="text-xs text-status-full">{loginError}</p>}
+                    <Button type="submit" variant="primary" size="md" loading={loginLoading} className="w-full">
+                      Sign In
+                    </Button>
+                  </form>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDemoLogin('aditya@lms.edu', 'Instructor');
-                  }}
-                  aria-label="Launch Instructor Studio as Aditya Awasthi"
-                  className="w-full mt-3 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
-                >
-                  <span>Launch Instructor Studio</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Admin Persona: Purple top border, hover lift, high-contrast email chip */}
-              <div
-                onClick={() => handleDemoLogin('admin@lms.edu', 'Admin')}
-                className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-purple-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-sm">
-                      <ShieldCheck className="w-5 h-5" />
-                    </div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300">
-                      Admin
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-                      Mukesh Kumar
-                    </h3>
-                    <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
-                      admin@lms.edu
-                    </div>
-                    <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
-                      Real-time audit log, user management & DB engine pool.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDemoLogin('admin@lms.edu', 'Admin');
-                  }}
-                  aria-label="Launch Admin Console as Mukesh Kumar"
-                  className="w-full mt-3 py-2 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
-                >
-                  <span>Launch Admin Console</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              )}
             </div>
+          ) : (
+            /* 3 Prominent One-Click Demo Launch Persona Cards (Development Profile Only) */
+            <div className="pt-3 max-w-3xl mx-auto">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted dark:text-slate-400 pb-3">
+                Development Profile: Click any demo account to test live workflows immediately:
+              </p>
 
-            {/* Custom sign-in accordion & Copy Password Chip */}
-            <div className="pt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-muted dark:text-slate-400">
-              <span>Demo password:</span>
-              <button
-                type="button"
-                onClick={handleCopyPassword}
-                aria-label="Copy demo password password123 to clipboard"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-line dark:border-slate-700 text-ink dark:text-slate-200 hover:border-accent hover:text-accent font-mono text-[11px] transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-              >
-                <span>password123</span>
-                {copiedPassword ? (
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold font-sans">Copied!</span>
-                ) : (
-                  <Copy className="w-3 h-3 text-muted dark:text-slate-400" />
-                )}
-              </button>
-              <span>&bull;</span>
-              <button
-                type="button"
-                onClick={() => setShowCustomLogin(!showCustomLogin)}
-                className="text-accent dark:text-blue-400 hover:underline font-medium flex items-center space-x-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none rounded"
-                aria-label="Toggle custom credentials login form"
-              >
-                <span>Or sign in with custom credentials</span>
-                {showCustomLogin ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              </button>
-            </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-left items-stretch">
+                {/* Student Persona */}
+                <div
+                  onClick={() => handleDemoLogin('abhinav@student.lms.edu', 'Student')}
+                  className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-blue-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                        <GraduationCap className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
+                        Student
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        Abhinav Singh
+                      </h3>
+                      <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
+                        abhinav@student.lms.edu
+                      </div>
+                      <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
+                        Browse courses, read lessons, take quizzes & track grades.
+                      </p>
+                    </div>
+                  </div>
 
-            {showCustomLogin && (
-              <div className="mt-4 p-5 max-w-md mx-auto bg-surface dark:bg-slate-900 border border-line dark:border-slate-800 rounded-xl shadow-md text-left transition-colors duration-200">
-                <form onSubmit={handleInlineLogin} className="space-y-3.5">
-                  <Input
-                    label="Email address"
-                    type="email"
-                    placeholder="name@example.edu"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={loginLoading}
-                    required
-                  />
-                  <Input
-                    label="Password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    disabled={loginLoading}
-                    required
-                  />
-                  {loginError && <p className="text-xs text-status-full">{loginError}</p>}
-                  <Button type="submit" variant="primary" size="md" loading={loginLoading} className="w-full">
-                    Sign in
-                  </Button>
-                </form>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDemoLogin('abhinav@student.lms.edu', 'Student');
+                    }}
+                    aria-label="Launch Student Portal as Abhinav Singh"
+                    className="w-full mt-3 py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
+                  >
+                    <span>Launch Student Portal</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Instructor Persona */}
+                <div
+                  onClick={() => handleDemoLogin('aditya@lms.edu', 'Instructor')}
+                  className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-emerald-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                        <BookOpen className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                        Instructor
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                        Prof. Aditya Awasthi
+                      </h3>
+                      <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
+                        aditya@lms.edu
+                      </div>
+                      <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
+                        Author modules, create quizzes, and evaluate submissions.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDemoLogin('aditya@lms.edu', 'Instructor');
+                    }}
+                    aria-label="Launch Instructor Studio as Aditya Awasthi"
+                    className="w-full mt-3 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
+                  >
+                    <span>Launch Instructor Studio</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Admin Persona */}
+                <div
+                  onClick={() => handleDemoLogin('admin@lms.edu', 'Admin')}
+                  className="group relative p-4 rounded-xl border border-line dark:border-slate-800 border-t-4 border-t-purple-500 bg-surface dark:bg-slate-900 hover:-translate-y-1 hover:shadow-lg cursor-pointer transition-all duration-200 space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-sm">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300">
+                        Admin
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-ink dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                        Mukesh Kumar
+                      </h3>
+                      <div className="mt-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 bg-paper dark:bg-slate-800 px-2 py-0.5 rounded border border-line dark:border-slate-700 select-all w-fit font-medium">
+                        admin@lms.edu
+                      </div>
+                      <p className="text-xs text-muted dark:text-slate-400 leading-snug mt-1.5">
+                        Real-time audit log, user management & DB engine pool.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDemoLogin('admin@lms.edu', 'Admin');
+                    }}
+                    aria-label="Launch Admin Console as Mukesh Kumar"
+                    className="w-full mt-3 py-2 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs flex items-center justify-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 focus-visible:outline-none transition-colors"
+                  >
+                    <span>Launch Admin Console</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
+
+              {/* Custom sign-in accordion */}
+              <div className="pt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-muted dark:text-slate-400">
+                <span>Dev role-switching enabled via <code className="font-mono text-[11px]">app.profile=dev</code></span>
+                <span>&bull;</span>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomLogin(!showCustomLogin)}
+                  className="text-accent dark:text-blue-400 hover:underline font-medium flex items-center space-x-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none rounded"
+                  aria-label="Toggle custom credentials login form"
+                >
+                  <span>Or sign in with custom credentials</span>
+                  {showCustomLogin ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </button>
+              </div>
+
+              {showCustomLogin && (
+                <div className="mt-4 p-5 max-w-md mx-auto bg-surface dark:bg-slate-900 border border-line dark:border-slate-800 rounded-xl shadow-md text-left transition-colors duration-200">
+                  <form onSubmit={handleInlineLogin} className="space-y-3.5">
+                    <Input
+                      label="Email address"
+                      type="email"
+                      placeholder="name@example.edu"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loginLoading}
+                      required
+                    />
+                    <Input
+                      label="Password"
+                      type="password"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loginLoading}
+                      required
+                    />
+                    {loginError && <p className="text-xs text-status-full">{loginError}</p>}
+                    <Button type="submit" variant="primary" size="md" loading={loginLoading} className="w-full">
+                      Sign in
+                    </Button>
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* APPLICATION VIEWPORT MOCKUP: Live Sandbox */}

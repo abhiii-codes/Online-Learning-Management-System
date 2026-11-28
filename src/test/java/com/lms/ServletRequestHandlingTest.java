@@ -455,6 +455,97 @@ public class ServletRequestHandlingTest {
         assertTrue(json.contains("\"success\":false"));
     }
 
+    @Test
+    @DisplayName("16. AuthServlet: GET /api/auth/config reports devProfile=false by default and in production")
+    void testAuthConfigDisabledByDefaultAndProduction() throws Exception {
+        String prev = System.getProperty("app.profile");
+        try {
+            System.clearProperty("app.profile");
+            AuthServlet servlet = new AuthServlet();
+
+            // Default (no property)
+            HttpServletRequest req1 = mock(HttpServletRequest.class);
+            HttpServletResponse resp1 = mock(HttpServletResponse.class);
+            ByteArrayOutputStream out1 = new ByteArrayOutputStream();
+            when(req1.getMethod()).thenReturn("GET");
+            when(req1.getPathInfo()).thenReturn("/config");
+            when(resp1.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out1));
+            servlet.service(req1, resp1);
+
+            String json1 = out1.toString(StandardCharsets.UTF_8);
+            assertTrue(json1.contains("\"devProfile\":false"), "devProfile must be false by default: " + json1);
+
+            // Production explicit
+            System.setProperty("app.profile", "production");
+            HttpServletRequest req2 = mock(HttpServletRequest.class);
+            HttpServletResponse resp2 = mock(HttpServletResponse.class);
+            ByteArrayOutputStream out2 = new ByteArrayOutputStream();
+            when(req2.getMethod()).thenReturn("GET");
+            when(req2.getPathInfo()).thenReturn("/config");
+            when(resp2.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out2));
+            servlet.service(req2, resp2);
+
+            String json2 = out2.toString(StandardCharsets.UTF_8);
+            assertTrue(json2.contains("\"devProfile\":false"), "devProfile must be false in production: " + json2);
+        } finally {
+            if (prev == null) System.clearProperty("app.profile");
+            else System.setProperty("app.profile", prev);
+        }
+    }
+
+    @Test
+    @DisplayName("17. AuthServlet & AuthFilter: Demo login/role-switch returns 403 by default, allowed only in dev profile")
+    void testDemoLoginRestrictedToDevProfile() throws Exception {
+        String prev = System.getProperty("app.profile");
+        try {
+            AuthServlet servlet = new AuthServlet();
+
+            // 1. Default -> 403 Forbidden
+            System.clearProperty("app.profile");
+            HttpServletRequest req1 = mock(HttpServletRequest.class);
+            HttpServletResponse resp1 = mock(HttpServletResponse.class);
+            ByteArrayOutputStream out1 = new ByteArrayOutputStream();
+            when(req1.getMethod()).thenReturn("POST");
+            when(req1.getPathInfo()).thenReturn("/demo-login");
+            when(req1.getContentType()).thenReturn("application/json");
+            when(req1.getInputStream()).thenReturn(new DelegatingServletInputStream(
+                    new ByteArrayInputStream("{\"email\":\"aditya@lms.edu\"}".getBytes(StandardCharsets.UTF_8))));
+            when(resp1.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out1));
+            servlet.service(req1, resp1);
+            verify(resp1).setStatus(HttpServletResponse.SC_FORBIDDEN);
+
+            // 2. Dev profile -> 200 OK
+            System.setProperty("app.profile", "dev");
+            HttpServletRequest reqConfig = mock(HttpServletRequest.class);
+            HttpServletResponse respConfig = mock(HttpServletResponse.class);
+            ByteArrayOutputStream outConfig = new ByteArrayOutputStream();
+            when(reqConfig.getMethod()).thenReturn("GET");
+            when(reqConfig.getPathInfo()).thenReturn("/config");
+            when(respConfig.getOutputStream()).thenReturn(new DelegatingServletOutputStream(outConfig));
+            servlet.service(reqConfig, respConfig);
+            assertTrue(outConfig.toString(StandardCharsets.UTF_8).contains("\"devProfile\":true"));
+
+            HttpServletRequest req2 = mock(HttpServletRequest.class);
+            HttpServletResponse resp2 = mock(HttpServletResponse.class);
+            HttpSession session = mock(HttpSession.class);
+            ByteArrayOutputStream out2 = new ByteArrayOutputStream();
+            when(req2.getMethod()).thenReturn("POST");
+            when(req2.getPathInfo()).thenReturn("/demo-login");
+            when(req2.getContentType()).thenReturn("application/json");
+            when(req2.getSession(true)).thenReturn(session);
+            when(req2.getInputStream()).thenReturn(new DelegatingServletInputStream(
+                    new ByteArrayInputStream("{\"email\":\"aditya@lms.edu\"}".getBytes(StandardCharsets.UTF_8))));
+            when(resp2.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out2));
+            servlet.service(req2, resp2);
+
+            verify(session, atLeastOnce()).setAttribute(eq("currentUser"), any());
+            assertTrue(out2.toString(StandardCharsets.UTF_8).contains("Prof. Aditya Awasthi"));
+        } finally {
+            if (prev == null) System.clearProperty("app.profile");
+            else System.setProperty("app.profile", prev);
+        }
+    }
+
     // Helper classes for simulating Servlet I/O
     static class DelegatingServletInputStream extends jakarta.servlet.ServletInputStream {
         private final ByteArrayInputStream source;
