@@ -394,6 +394,41 @@ public class ServletRequestHandlingTest {
         assertTrue(json.contains("Logged out successfully"), "Response must confirm logout");
     }
 
+    @Test
+    @DisplayName("14. AuthFilter: Session validation fails CLOSED with 503 Service Unavailable when database is down")
+    void testAuthFilterFailsClosedWith503WhenDatabaseDown() throws Exception {
+        com.lms.filter.AuthFilter filter = new com.lms.filter.AuthFilter();
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        HttpServletResponse resp = mock(HttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+        jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
+
+        com.lms.model.StudentUser student = new com.lms.model.StudentUser(
+                4L, "Abhinav Singh", "abhinav@student.lms.edu", "hash", "Bio", com.lms.model.UserStatus.ACTIVE);
+
+        when(req.getServletPath()).thenReturn("/api/enrollments");
+        when(req.getPathInfo()).thenReturn("/my");
+        when(req.getMethod()).thenReturn("GET");
+        when(req.getSession(false)).thenReturn(session);
+        when(session.getAttribute("currentUser")).thenReturn(student);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(resp.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out));
+
+        try (org.mockito.MockedStatic<DatabaseConfig> dbMock = Mockito.mockStatic(DatabaseConfig.class)) {
+            dbMock.when(DatabaseConfig::getConnection)
+                  .thenThrow(new java.sql.SQLException("Simulated DB outage", "08001", 1042));
+
+            filter.doFilter(req, resp, chain);
+        }
+
+        // Must fail CLOSED: do NOT forward request down filter chain, return HTTP 503
+        verify(chain, never()).doFilter(any(), any());
+        verify(resp).setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        String json = out.toString(StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"success\":false"), "Response must indicate failure");
+    }
+
     // Helper classes for simulating Servlet I/O
     static class DelegatingServletInputStream extends jakarta.servlet.ServletInputStream {
         private final ByteArrayInputStream source;

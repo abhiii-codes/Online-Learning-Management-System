@@ -1,5 +1,6 @@
 package com.lms.filter;
 
+import com.lms.exception.DatabaseOperationException;
 import com.lms.model.Role;
 import com.lms.model.User;
 import com.lms.util.JsonUtils;
@@ -77,8 +78,17 @@ public class AuthFilter implements Filter {
             }
         }
 
-        // 3. Defense-in-depth Authentication Check
-        Optional<User> currentUser = SecurityUtils.getCurrentUser(request);
+        // 3. Defense-in-depth Authentication Check (Fail-closed on database error)
+        Optional<User> currentUser;
+        try {
+            currentUser = SecurityUtils.getCurrentUser(request);
+        } catch (DatabaseOperationException e) {
+            LOGGER.error("Session validation failed closed due to database unavailability on {} {}: {}",
+                    request.getMethod(), relativePath, e.getMessage(), e);
+            JsonUtils.sendError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "Authentication service temporarily unavailable due to database error. Please try again.");
+            return;
+        }
         if (currentUser.isEmpty()) {
             LOGGER.warn("Unauthorized API access blocked by AuthFilter: {} {}", request.getMethod(), relativePath);
             JsonUtils.sendError(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication required. Please log in.");

@@ -1,12 +1,14 @@
 package com.lms.util;
 
 import com.lms.config.AppContext;
+import com.lms.exception.DatabaseOperationException;
 import com.lms.exception.ForbiddenException;
 import com.lms.exception.UnauthorizedException;
 import com.lms.model.Role;
 import com.lms.model.User;
 import com.lms.model.UserStatus;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,9 +57,22 @@ public final class SecurityUtils {
                                 session.setAttribute(SESSION_USER_KEY, freshUser);
                                 return Optional.of(freshUser);
                             }
+                        } else {
+                            // User record deleted from DB: invalidate stale session and fail closed
+                            LOGGER.warn("Invalidating session for deleted/missing user {}", sessionUser.getId());
+                            try {
+                                session.invalidate();
+                            } catch (Exception ignored) {}
+                            return Optional.empty();
                         }
+                    } catch (DatabaseOperationException e) {
+                        LOGGER.error("Database failure during session validation for user {}: {}", sessionUser.getId(), e.getMessage(), e);
+                        throw new DatabaseOperationException("Authentication service temporarily unavailable due to database error.",
+                                HttpServletResponse.SC_SERVICE_UNAVAILABLE, e);
                     } catch (Exception e) {
-                        LOGGER.debug("Could not refresh user from DB: {}", e.getMessage());
+                        LOGGER.error("Unexpected failure during session validation for user {}: {}", sessionUser.getId(), e.getMessage(), e);
+                        throw new DatabaseOperationException("Authentication service temporarily unavailable due to database error.",
+                                HttpServletResponse.SC_SERVICE_UNAVAILABLE, e);
                     }
                 }
 
