@@ -8,6 +8,7 @@ import com.lms.exception.ForbiddenException;
 import com.lms.exception.ResourceNotFoundException;
 import com.lms.exception.ValidationException;
 import com.lms.model.Course;
+import com.lms.model.Enrollment;
 import com.lms.model.Lesson;
 import com.lms.model.Module;
 import com.lms.service.LessonService;
@@ -103,6 +104,12 @@ public class LessonServiceImpl implements LessonService {
         Module module = moduleDao.findById(lesson.getModuleId())
                 .orElseThrow(() -> new ResourceNotFoundException("Module", lesson.getModuleId()));
         Long courseId = module.getCourseId();
+
+        Enrollment enrollment = enrollmentDao.findByUserAndCourse(userId, courseId)
+                .orElseThrow(() -> new ForbiddenException("You must be actively enrolled in this course to complete lessons."));
+        if (!"ACTIVE".equalsIgnoreCase(enrollment.getStatus())) {
+            throw new ForbiddenException("Your enrollment is not active; you cannot complete lessons in this course.");
+        }
 
         boolean marked = lessonDao.markCompleted(userId, lessonId);
         if (marked) {

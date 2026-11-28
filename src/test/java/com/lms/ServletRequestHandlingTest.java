@@ -429,6 +429,32 @@ public class ServletRequestHandlingTest {
         assertTrue(json.contains("\"success\":false"), "Response must indicate failure");
     }
 
+    @Test
+    @DisplayName("15. LessonServlet: POST /api/lessons/{id}/complete returns 403 Forbidden if student is not enrolled")
+    void testLessonServletCompleteRejectsUnenrolledStudentWith403() throws Exception {
+        com.lms.servlet.LessonServlet servlet = new com.lms.servlet.LessonServlet();
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        HttpServletResponse resp = mock(HttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+
+        // Student 6 (Priya Patel) is NOT enrolled in Course 1 (Lesson 1)
+        com.lms.model.User priya = com.lms.config.AppContext.getUserDao().findById(6L).orElseThrow();
+        when(req.getSession(false)).thenReturn(session);
+        when(session.getAttribute(com.lms.util.SecurityUtils.SESSION_USER_KEY)).thenReturn(priya);
+        when(req.getMethod()).thenReturn("POST");
+        when(req.getPathInfo()).thenReturn("/1/complete");
+        when(req.getContentLength()).thenReturn(0);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(resp.getOutputStream()).thenReturn(new DelegatingServletOutputStream(out));
+
+        servlet.service(req, resp);
+
+        verify(resp).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        String json = out.toString(StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"success\":false"));
+    }
+
     // Helper classes for simulating Servlet I/O
     static class DelegatingServletInputStream extends jakarta.servlet.ServletInputStream {
         private final ByteArrayInputStream source;

@@ -524,4 +524,28 @@ public class ServiceTransactionTest {
         assertNotEquals(attempt1, attempt2, "Concurrent submissions must obtain distinct attempt numbers");
         assertTrue((attempt1 == 1 && attempt2 == 2) || (attempt1 == 2 && attempt2 == 1), "Attempt numbers must be sequential 1 and 2");
     }
+
+    @Test
+    @DisplayName("13. Authorization: Unenrolled student cannot complete lesson (throws ForbiddenException)")
+    void testLessonCompletionRejectsUnenrolledStudent() {
+        LessonService lessonService = AppContext.getLessonService();
+        String email = "unenrolled_lesson_" + System.nanoTime() + "@lms.edu";
+        StudentUser student = new StudentUser(null, "Unenrolled User", email, PasswordUtils.hashPassword("pass123"), "Bio", UserStatus.ACTIVE);
+        User created = userService.createUser(student, "pass123");
+
+        // Lesson 1 belongs to Course 1; student is NOT enrolled
+        ForbiddenException ex = assertThrows(ForbiddenException.class, () -> {
+            lessonService.markLessonComplete(created.getId(), 1L);
+        }, "Lesson completion must throw ForbiddenException when student is not actively enrolled");
+
+        assertTrue(ex.getMessage().toLowerCase().contains("enrolled"), "Message should mention enrollment requirement");
+    }
+
+    @Test
+    @DisplayName("14. Authorization: Actively enrolled student succeeds in marking lesson complete")
+    void testLessonCompletionSucceedsWhenActivelyEnrolled() {
+        LessonService lessonService = AppContext.getLessonService();
+        // Student 4 (Abhinav Singh) is actively enrolled in Course 1 (Lesson 1)
+        assertTrue(lessonService.markLessonComplete(4L, 1L), "Enrolled student should be allowed to mark lesson complete");
+    }
 }
