@@ -8,10 +8,10 @@ This repository targets 3rd-Semester CSE coursework focused on core OOP principl
 
 ---
 
-## Project Team & Review 2 Note
+## Project Team
 
-- **Abhinav Kumar Singh** — Project Leader (Review 1 & Review 2 implementation, backend concurrency, security fixes, test suite, CI pipeline, documentation)
-- **Akash Yadav** — Team Member *(Unavailable during the Review 2 cycle; all Review 2 fixes, tests, CI workflows, README updates, and slides were completed solo by Abhinav Kumar Singh.)*
+- **Abhinav Kumar Singh** — Project Leader
+- **Akash Yadav** — Team Member
 
 ---
 
