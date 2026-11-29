@@ -41,7 +41,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         stats.put("recentAuditLogs", auditLogDao.findRecent(10));
 
         // Total active enrollments count via JDBC
-        String sql = "SELECT COUNT(*) FROM enrollments";
+        String sql = "SELECT COUNT(*) FROM enrollments WHERE status = 'ACTIVE'";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {

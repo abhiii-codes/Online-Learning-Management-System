@@ -1,6 +1,7 @@
 package com.lms;
 
 import com.lms.config.DatabaseConfig;
+import com.lms.filter.AuthFilter;
 import com.lms.filter.CorsFilter;
 import com.lms.filter.EncodingFilter;
 import com.lms.servlet.*;
@@ -83,6 +84,7 @@ public class LmsApplicationLauncher {
         // 4. Register Filters directly using filter instances
         registerFilter(ctx, "EncodingFilter", new EncodingFilter(), "/*");
         registerFilter(ctx, "CorsFilter", new CorsFilter(), "/*");
+        registerFilter(ctx, "AuthFilter", new AuthFilter(), "/api/*");
 
         // 5. Register Jakarta Servlets explicitly (mapping both base URL and wildcards)
         registerServlet(ctx, "AuthServlet", new AuthServlet(), "/api/auth", "/api/auth/*");

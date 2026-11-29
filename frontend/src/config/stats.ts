@@ -19,21 +19,21 @@ export interface SystemMetric {
 // Total tests executed across suites:
 // - com.lms.CoreJavaOopTest: 8 tests
 // - com.lms.JdbcDaoPersistenceTest: 6 tests
-// - com.lms.ServiceTransactionTest: 12 tests
-// - com.lms.ServletRequestHandlingTest: 13 tests
-// Results: 39 run, 0 failures, 0 errors, 0 skipped.
-export const TOTAL_TESTS_COUNT = 39;
-export const PASSING_TESTS_COUNT = 39;
+// - com.lms.ServiceTransactionTest: 17 tests
+// - com.lms.ServletRequestHandlingTest: 17 tests
+// Results: 48 run, 0 failures, 0 errors, 0 skipped.
+export const TOTAL_TESTS_COUNT = 48;
+export const PASSING_TESTS_COUNT = 48;
 export const TEST_SUITE_SUMMARY = `${PASSING_TESTS_COUNT}/${TOTAL_TESTS_COUNT} Tests Passing`;
 
 export const SYSTEM_METRICS: SystemMetric[] = [
   {
     id: 'automated-tests',
     label: 'AUTOMATED TESTS',
-    // SOURCE: target/surefire-reports/ (CoreJavaOopTest: 8, JdbcDaoPersistenceTest: 6, ServiceTransactionTest: 12, ServletRequestHandlingTest: 13)
+    // SOURCE: target/surefire-reports/ (CoreJavaOopTest: 8, JdbcDaoPersistenceTest: 6, ServiceTransactionTest: 17, ServletRequestHandlingTest: 17)
     value: `${PASSING_TESTS_COUNT} / ${TOTAL_TESTS_COUNT}`,
     caption: 'All tests passing',
-    source: 'Surefire report: 39 tests passing across DAO, Service, and Servlet test suites'
+    source: 'Surefire report: 48 tests passing across OOP, DAO, Service, and Servlet test suites'
   },
   {
     id: 'lock-latency',

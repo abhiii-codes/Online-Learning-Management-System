@@ -222,13 +222,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="p-4 sm:p-5">
           <p className="text-xs text-muted font-normal">Active enrollments</p>
           <p className="text-2xl font-normal text-ink mt-1 tabular-nums">
-            {loading ? '-' : stats?.activeEnrollments ?? 0}
+            {loading ? '-' : stats?.totalEnrollments ?? stats?.activeEnrollments ?? 0}
           </p>
         </div>
         <div className="p-4 sm:p-5 min-w-0">
           <p className="text-xs text-muted font-normal">Database engine</p>
-          <p className="text-sm font-medium text-ink mt-1 truncate" title={stats?.databaseEngine || 'MySQL / H2 Pool'}>
-            {loading ? '-' : stats?.databaseEngine || 'MySQL 8.x'}
+          <p className="text-sm font-medium text-ink mt-1 truncate" title={stats?.databaseType || stats?.databaseEngine || 'MySQL / H2 Pool'}>
+            {loading ? '-' : stats?.databaseType || stats?.databaseEngine || 'MySQL / H2 Pool'}
           </p>
         </div>
       </div>
