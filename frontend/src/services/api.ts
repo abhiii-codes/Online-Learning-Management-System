@@ -12,6 +12,16 @@ interface ApiResponse<T> {
   timestamp: number;
 }
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
   const headers = new Headers(options.headers || {});
@@ -26,9 +36,28 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     credentials: 'include' // include session cookie (JSESSIONID)
   });
 
-  const json: ApiResponse<T> = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.message || `Request failed with status ${response.status}`);
+  let json: ApiResponse<T> | null = null;
+  try {
+    json = (await response.json()) as ApiResponse<T>;
+  } catch {
+    json = null;
+  }
+
+  if (response.status === 503 && typeof window !== 'undefined') {
+    const msg = json?.message || 'Service temporarily unavailable (HTTP 503). Database health check failed.';
+    window.dispatchEvent(new CustomEvent('lms:service-unavailable', { detail: msg }));
+    throw new ApiError(msg, 503);
+  }
+
+  if (!response.ok || !json || !json.success) {
+    throw new ApiError(
+      json?.message || `Request failed with status ${response.status}`,
+      response.status
+    );
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('lms:service-available'));
   }
 
   return json.data;

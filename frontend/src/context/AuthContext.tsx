@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   devProfile: boolean;
   profile: string;
+  serviceError: string | null;
+  clearServiceError: () => void;
   login: (email: string, pass: string) => Promise<void>;
   register: (name: string, email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -21,6 +23,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [devProfile, setDevProfile] = useState<boolean>(false);
   const [profile, setProfile] = useState<string>('production');
+  const [serviceError, setServiceError] = useState<string | null>(null);
+
+  const clearServiceError = () => setServiceError(null);
 
   const refreshConfig = async () => {
     try {
@@ -37,16 +42,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const u = await api.getCurrentUser();
       setUser(u);
-    } catch {
-      setUser(null);
+      setServiceError(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setUser(null);
+        setServiceError(null);
+      } else if (err instanceof ApiError && err.status === 503) {
+        // Do not log user out or loop to login on DB 503 outage; surface service error banner cleanly
+        setServiceError(err.message);
+      } else if (err instanceof ApiError && err.status >= 500) {
+        setServiceError(err.message);
+      } else {
+        setServiceError('Unable to reach server. Please retry.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    const handleUnavailable = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      setServiceError(custom.detail || 'Service temporarily unavailable (503).');
+    };
+    const handleAvailable = () => {
+      setServiceError(null);
+    };
+    window.addEventListener('lms:service-unavailable', handleUnavailable);
+    window.addEventListener('lms:service-available', handleAvailable);
+
     refreshUser();
     refreshConfig();
+
+    return () => {
+      window.removeEventListener('lms:service-unavailable', handleUnavailable);
+      window.removeEventListener('lms:service-available', handleAvailable);
+    };
   }, []);
 
   const login = async (email: string, pass: string) => {
@@ -78,7 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, devProfile, profile, login, register, logout, switchDemoUser, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, devProfile, profile, serviceError, clearServiceError, login, register, logout, switchDemoUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

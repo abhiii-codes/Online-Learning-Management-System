@@ -20,7 +20,7 @@ import {
   RotateCw, GraduationCap, BookOpen, ShieldCheck,
   CheckCircle2, ChevronDown, ChevronUp, ArrowRight,
   Database, Lock, Terminal, Activity, LogIn,
-  Check, Play, Award, Cpu, Sun, Moon, Github
+  Check, Play, Award, Cpu, Sun, Moon, Github, AlertTriangle, X
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -978,14 +978,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
         </div>
       </main>
 
-      {/* MINIMAL FOOTER: Project Name, Tech Stack Line, GitHub Link Placeholder, Review 1 Credit */}
+      {/* MINIMAL FOOTER: Project Name, Tech Stack Line, GitHub Link, Review 2 Badge */}
       <footer className="border-t border-line dark:border-slate-800 bg-surface dark:bg-slate-900 py-6 mt-12 transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-slate-400">
           <div className="flex items-center space-x-2.5">
             <span className="text-ink dark:text-white font-bold tracking-tight">Online LMS</span>
             <span>&bull;</span>
             <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold text-[11px] border border-blue-200/50 dark:border-blue-900/50">
-              Review 1
+              Review 2
             </span>
           </div>
 
@@ -995,11 +995,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
 
           <div className="flex items-center space-x-3">
             <a
-              href="#github-repo"
-              onClick={(e) => {
-                e.preventDefault();
-                toast('Repository link: CSE Third Semester Pure Java Project', 'info');
-              }}
+              href="https://github.com/abhiii-codes/Online-Learning-Management-System"
+              target="_blank"
+              rel="noopener noreferrer"
               aria-label="View source repository on GitHub"
               className="hover:text-ink dark:hover:text-white flex items-center space-x-1.5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none rounded px-1.5 py-0.5 transition-colors"
             >
@@ -1014,7 +1012,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, isDark, onToggleD
 };
 
 const MainContent: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, serviceError, refreshUser, clearServiceError } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showNotifsModal, setShowNotifsModal] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -1097,6 +1095,34 @@ const MainContent: React.FC = () => {
 
   return (
     <>
+      {serviceError && (
+        <div
+          role="alert"
+          className="bg-amber-50 dark:bg-amber-950/80 border-b border-amber-200 dark:border-amber-800 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+            <span className="font-medium truncate">{serviceError}</span>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => refreshUser()}
+              className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={clearServiceError}
+              aria-label="Dismiss service notice"
+              className="p-1 rounded hover:bg-amber-200/60 dark:hover:bg-amber-900/60"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       {user ? (
         <AppShell
           onOpenNotifications={() => setShowNotifsModal(true)}
