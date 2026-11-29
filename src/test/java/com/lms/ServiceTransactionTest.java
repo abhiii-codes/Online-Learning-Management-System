@@ -6,6 +6,7 @@ import com.lms.exception.CourseFullException;
 import com.lms.exception.DatabaseOperationException;
 import com.lms.exception.DuplicateEnrollmentException;
 import com.lms.exception.ForbiddenException;
+import com.lms.exception.ResourceNotFoundException;
 import com.lms.exception.ValidationException;
 import com.lms.model.*;
 import com.lms.service.*;
@@ -550,27 +551,27 @@ public class ServiceTransactionTest {
     }
 
     @Test
-    @DisplayName("15. JDBC & Resilience: Bounded retry handles transient connection (08S01) and lock timeout (1205) errors")
-    void testBoundedRetryOnTransientConnectionAndLockErrors() {
+    @DisplayName("15. JDBC & Resilience: Bounded retry handles pre-commit connection (08S01) and deadlock (1213/40001) errors")
+    void testBoundedRetryOnTransientConnectionAndDeadlockErrors() {
         AtomicInteger attempts = new AtomicInteger(0);
 
         String result = TransactionManager.execute(conn -> {
             int attempt = attempts.incrementAndGet();
             if (attempt == 1) {
-                // Transient JDBC connection / communication link error
+                // Transient pre-commit JDBC connection / communication link error
                 java.sql.SQLException connErr = new java.sql.SQLException("Communications link failure", "08S01", 2013);
                 throw new DatabaseOperationException("Connection dropped", connErr);
             }
             if (attempt == 2) {
-                // Transient MySQL lock wait timeout
-                java.sql.SQLException lockTimeout = new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205);
-                throw new DatabaseOperationException("Lock timeout", lockTimeout);
+                // Transient deadlock collision
+                java.sql.SQLException deadlock = new java.sql.SQLException("Deadlock found when trying to get lock", "40001", 1213);
+                throw new DatabaseOperationException("Deadlock collision", deadlock);
             }
             return "RECOVERED_ATTEMPT_3";
         });
 
         assertEquals("RECOVERED_ATTEMPT_3", result);
-        assertEquals(3, attempts.get(), "Must retry transient connection and lock errors across multiple attempts");
+        assertEquals(3, attempts.get(), "Must retry transient connection and deadlock errors across multiple attempts");
     }
 
     @Test
@@ -628,5 +629,119 @@ public class ServiceTransactionTest {
                 assertTrue(keys.contains(markerAttempt2), "Attempt 2 insert MUST be committed");
             }
         }
+    }
+
+    @Test
+    @DisplayName("18. Authorization: Dropped/inactive enrollment cannot complete lesson (throws ForbiddenException)")
+    void testLessonCompletionRejectsDroppedEnrollment() {
+        LessonService lessonService = AppContext.getLessonService();
+        String email = "dropped_lesson_" + System.nanoTime() + "@lms.edu";
+        StudentUser student = new StudentUser(null, "Dropped User", email, PasswordUtils.hashPassword("pass123"), "Bio", UserStatus.ACTIVE);
+        User created = userService.createUser(student, "pass123");
+
+        enrollmentService.enrollStudent(created.getId(), 1L);
+        enrollmentService.dropCourse(created.getId(), 1L);
+
+        assertThrows(ForbiddenException.class, () -> {
+            lessonService.markLessonComplete(created.getId(), 1L);
+        }, "Lesson completion must throw ForbiddenException when enrollment status is DROPPED");
+    }
+
+    @Test
+    @DisplayName("19. Authorization: Completed enrollment retains access to mark/revisit lessons")
+    void testLessonCompletionPermitsCompletedEnrollment() throws Exception {
+        LessonService lessonService = AppContext.getLessonService();
+        String email = "completed_lesson_" + System.nanoTime() + "@lms.edu";
+        StudentUser student = new StudentUser(null, "Completed User", email, PasswordUtils.hashPassword("pass123"), "Bio", UserStatus.ACTIVE);
+        User created = userService.createUser(student, "pass123");
+
+        enrollmentService.enrollStudent(created.getId(), 1L);
+        try (java.sql.Connection conn = DatabaseConfig.getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE enrollments SET status = 'COMPLETED' WHERE user_id = ? AND course_id = 1")) {
+            ps.setLong(1, created.getId());
+            assertEquals(1, ps.executeUpdate());
+        }
+
+        assertTrue(lessonService.markLessonComplete(created.getId(), 1L),
+                "Student with COMPLETED enrollment must be allowed to revisit/complete lessons");
+    }
+
+    @Test
+    @DisplayName("20. Validation: Completing non-existent lesson throws ResourceNotFoundException")
+    void testLessonCompletionMissingLessonThrowsNotFound() {
+        LessonService lessonService = AppContext.getLessonService();
+        assertThrows(ResourceNotFoundException.class, () -> {
+            lessonService.markLessonComplete(4L, 999999L);
+        }, "Non-existent lesson ID must throw ResourceNotFoundException");
+    }
+
+    @Test
+    @DisplayName("21. Idempotency: Completing the same lesson twice succeeds cleanly without duplicating progress")
+    void testLessonCompletionTwiceIsIdempotent() {
+        LessonService lessonService = AppContext.getLessonService();
+        String email = "twice_lesson_" + System.nanoTime() + "@lms.edu";
+        StudentUser student = new StudentUser(null, "Idempotent Student", email, PasswordUtils.hashPassword("pass123"), "Bio", UserStatus.ACTIVE);
+        User created = userService.createUser(student, "pass123");
+
+        enrollmentService.enrollStudent(created.getId(), 1L);
+        assertTrue(lessonService.markLessonComplete(created.getId(), 1L), "First completion must succeed");
+        assertTrue(lessonService.markLessonComplete(created.getId(), 1L), "Second completion of same lesson must remain idempotent");
+
+        Enrollment updated = enrollmentService.getStudentEnrollments(created.getId()).stream()
+                .filter(e -> e.getCourseId().equals(1L))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(updated.getProgressPercent() > 0 && updated.getProgressPercent() <= 100,
+                "Progress percentage must remain bounded within (0, 100]");
+    }
+
+    @Test
+    @DisplayName("22. JDBC & Resilience: Lock wait timeout (1205) fails fast without retrying")
+    void testLockWaitTimeoutFailsFastWithoutRetry() {
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        assertThrows(DatabaseOperationException.class, () -> {
+            TransactionManager.execute(conn -> {
+                attempts.incrementAndGet();
+                java.sql.SQLException lockTimeout = new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205);
+                throw new DatabaseOperationException("InnoDB lock wait timeout", lockTimeout);
+            });
+        });
+
+        assertEquals(1, attempts.get(), "Lock wait timeout (1205) must NOT retry across multiple attempts");
+    }
+
+    @Test
+    @DisplayName("23. JDBC & Resilience: Connection drop during commit refuses retry to prevent duplicate writes")
+    void testCommitPhaseConnectionFailureDoesNotRetry() {
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        TransactionManager.ConnectionSupplier failingCommitProvider = () -> {
+            java.sql.Connection realConn = DatabaseConfig.getConnection();
+            return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                    java.sql.Connection.class.getClassLoader(),
+                    new Class<?>[]{java.sql.Connection.class},
+                    (proxy, method, args) -> {
+                        if ("commit".equals(method.getName())) {
+                            throw new java.sql.SQLException("Communications link failure during commit", "08S01", 2013);
+                        }
+                        try {
+                            return method.invoke(realConn, args);
+                        } catch (java.lang.reflect.InvocationTargetException ite) {
+                            throw ite.getTargetException();
+                        }
+                    });
+        };
+
+        DatabaseOperationException ex = assertThrows(DatabaseOperationException.class, () -> {
+            TransactionManager.execute(failingCommitProvider, conn -> {
+                attempts.incrementAndGet();
+                return "DONE";
+            });
+        });
+
+        assertEquals(1, attempts.get(), "Commit-phase connection drop must NOT retry");
+        assertTrue(ex.getMessage().toLowerCase().contains("commit"), "Exception message should clarify commit outcome is unknown");
     }
 }

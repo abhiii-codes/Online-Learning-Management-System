@@ -106,9 +106,10 @@ public class LessonServiceImpl implements LessonService {
         Long courseId = module.getCourseId();
 
         Enrollment enrollment = enrollmentDao.findByUserAndCourse(userId, courseId)
-                .orElseThrow(() -> new ForbiddenException("You must be actively enrolled in this course to complete lessons."));
-        if (!"ACTIVE".equalsIgnoreCase(enrollment.getStatus())) {
-            throw new ForbiddenException("Your enrollment is not active; you cannot complete lessons in this course.");
+                .orElseThrow(() -> new ForbiddenException("You must be enrolled in this course to complete lessons."));
+        String enrollmentStatus = enrollment.getStatus();
+        if (!"ACTIVE".equalsIgnoreCase(enrollmentStatus) && !"COMPLETED".equalsIgnoreCase(enrollmentStatus)) {
+            throw new ForbiddenException("Your enrollment must be active or completed to complete lessons in this course.");
         }
 
         boolean marked = lessonDao.markCompleted(userId, lessonId);
