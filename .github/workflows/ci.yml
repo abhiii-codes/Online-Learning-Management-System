@@ -19,8 +19,15 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Run full test suite (embedded H2 fallback mode)
+      - name: Run full test suite and JaCoCo coverage (embedded H2 fallback mode)
         run: mvn test
+
+      - name: Upload JaCoCo test coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: target/site/jacoco/
 
       - name: Build and package WAR artifact
         run: mvn package -DskipTests

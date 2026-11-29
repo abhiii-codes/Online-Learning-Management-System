@@ -117,11 +117,14 @@ Or using the Maven Wrapper:
 * `ServiceTransactionTest` (17 tests): ACID commit/rollback semantics, 20-thread concurrency capacity control (0 oversells), un-enrolled lesson completion rejection (`ForbiddenException`), and bounded retry handling with rollback guarantees on transient deadlock (`1213`) and connection (`08S01` / `08006`) errors.
 * `ServletRequestHandlingTest` (17 tests): Servlet JSON dispatching, fail-closed `HTTP 503` session check on database outage, `403 Forbidden` guards on un-enrolled lesson completion and non-dev `/api/auth/demo-login`, environment profile `/api/auth/config` gating, and rate limiting.
 
+### Code Coverage (JaCoCo)
+Running `mvn test` automatically instruments bytecode via `jacoco-maven-plugin` (`0.8.16`) and generates an HTML/XML coverage report at `target/site/jacoco/index.html` (overall measured coverage across 92 backend classes: **48.8% line coverage**, **56.6% method coverage**).
+
 ---
 
 ## 6. Continuous Integration
 
-A GitHub Actions workflow at `.github/workflows/ci.yml` automatically sets up JDK 17 (Temurin), executes `mvn test`, and packages the deployable `.war` file (`mvn package -DskipTests`) on every push and pull request.
+A GitHub Actions workflow at `.github/workflows/ci.yml` automatically sets up JDK 17 (Temurin), runs `mvn test`, uploads the generated JaCoCo coverage report artifact (`jacoco-coverage-report`), and packages the deployable `.war` file (`mvn package -DskipTests`) on every push and pull request.
 
 ---
 
